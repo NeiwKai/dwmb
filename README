@@ -1,0 +1,8 @@
+dwmb is just a really dumb Xorg stacking window manager.
+
+
+Dependencies:
+
+  libxcb
+  xcb-util-cursor
+  xcb-util-keysyms
