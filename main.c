@@ -1,0 +1,210 @@
+#include <xcb/xcb.h>
+#include <xcb/xcb_keysyms.h>
+#include <xcb/xcb_cursor.h>
+#include <X11/keysym.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <stdio.h>
+
+#include "config.h"
+#include "client.h"
+#include "desktop.h"
+
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+
+static const xcb_keysym_t DESKTOP_SYMS[NUM_DESKTOPS] = { XK_1, XK_2, XK_3, XK_4 };
+
+
+Client clients[MAX_CLIENTS];
+int num_clients = 0;
+int current_desktop = 0;
+
+
+int main(void) {
+    xcb_connection_t *conn = xcb_connect(NULL, NULL);
+    if (xcb_connection_has_error(conn)) {
+        fprintf(stderr, "Failed to connect to X server\n");
+        return 1;
+    }
+
+    xcb_screen_t *screen = xcb_setup_roots_iterator(xcb_get_setup(conn)).data;
+    xcb_window_t root = screen->root;
+
+    // 1. Claim WM role
+    uint32_t root_mask = XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT |
+                         XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY |
+                         XCB_EVENT_MASK_BUTTON_PRESS;
+    xcb_void_cookie_t cookie = xcb_change_window_attributes_checked(
+        conn, root, XCB_CW_EVENT_MASK, &root_mask);
+
+    if (xcb_request_check(conn, cookie) != NULL) {
+        fprintf(stderr, "Another window manager is already running!\n");
+        xcb_disconnect(conn);
+        return 1;
+    }
+
+    // 2. Set default left_ptr cursor using xcb-cursor
+    xcb_cursor_context_t *ctx;
+    if (xcb_cursor_context_new(conn, screen, &ctx) >= 0) {
+        xcb_cursor_t cursor = xcb_cursor_load_cursor(ctx, "left_ptr");
+        if (cursor != XCB_CURSOR_NONE) {
+            uint32_t cursor_val[] = { cursor };
+            xcb_change_window_attributes(conn, root, XCB_CW_CURSOR, cursor_val);
+        }
+        xcb_cursor_context_free(ctx);
+    }
+
+// 3. Allocate keysyms table and grab Alt + 1/2/3 & Alt + Shift + 1/2/3
+    xcb_key_symbols_t *syms = xcb_key_symbols_alloc(conn);
+    uint16_t numlock_mask = XCB_MOD_MASK_2;
+    uint16_t ign_mods[] = {
+        0,
+        numlock_mask,
+        XCB_MOD_MASK_LOCK,
+        numlock_mask | XCB_MOD_MASK_LOCK
+    };
+
+    for (int i = 0; i < NUM_DESKTOPS; i++) {
+        xcb_keycode_t *codes = xcb_key_symbols_get_keycode(syms, DESKTOP_SYMS[i]);
+        if (!codes) continue;
+
+        for (xcb_keycode_t *kc = codes; *kc != XCB_NO_SYMBOL; kc++) {
+            for (int m = 0; m < 4; m++) {
+                xcb_grab_key(conn, 0, root, XCB_MOD_MASK_1 | ign_mods[m], *kc,
+                             XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC);
+                xcb_grab_key(conn, 0, root, XCB_MOD_MASK_1 | XCB_MOD_MASK_SHIFT | ign_mods[m], *kc,
+                             XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC);
+            }
+        }
+        free(codes);
+    }
+
+    // 4. Grab Alt + Left/Right click for move/resize (with NumLock/CapsLock variants)
+    for (int m = 0; m < 4; m++) {
+        xcb_grab_button(conn, 0, root,
+                        XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE | XCB_EVENT_MASK_POINTER_MOTION,
+                        XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC,
+                        root, XCB_NONE, XCB_BUTTON_INDEX_1, XCB_MOD_MASK_1 | ign_mods[m]);
+        xcb_grab_button(conn, 0, root,
+                        XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE | XCB_EVENT_MASK_POINTER_MOTION,
+                        XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC,
+                        root, XCB_NONE, XCB_BUTTON_INDEX_3, XCB_MOD_MASK_1 | ign_mods[m]);
+    }
+
+
+    xcb_flush(conn);
+
+    xcb_window_t active_win = XCB_NONE;
+    int16_t start_x = 0, start_y = 0, win_x = 0, win_y = 0;
+    uint16_t win_w = 0, win_h = 0;
+    uint8_t button = 0;
+
+    xcb_generic_event_t *ev;
+    while ((ev = xcb_wait_for_event(conn)) != NULL) {
+        switch (ev->response_type & ~0x80) {
+            case XCB_MAP_REQUEST: {
+                xcb_map_request_event_t *e = (xcb_map_request_event_t *)ev;
+                add_client(e->window, current_desktop);
+                xcb_map_window(conn, e->window);
+                xcb_set_input_focus(conn, XCB_INPUT_FOCUS_POINTER_ROOT, e->window, XCB_CURRENT_TIME);
+                break;
+            }
+
+            case XCB_DESTROY_NOTIFY: {
+                xcb_destroy_notify_event_t *e = (xcb_destroy_notify_event_t *)ev;
+                remove_client(e->window);
+                break;
+            }
+
+            case XCB_CONFIGURE_REQUEST: {
+                xcb_configure_request_event_t *e = (xcb_configure_request_event_t *)ev;
+                uint32_t values[7];
+                int i = 0;
+                if (e->value_mask & XCB_CONFIG_WINDOW_X)            values[i++] = e->x;
+                if (e->value_mask & XCB_CONFIG_WINDOW_Y)            values[i++] = e->y;
+                if (e->value_mask & XCB_CONFIG_WINDOW_WIDTH)        values[i++] = e->width;
+                if (e->value_mask & XCB_CONFIG_WINDOW_HEIGHT)       values[i++] = e->height;
+                if (e->value_mask & XCB_CONFIG_WINDOW_BORDER_WIDTH) values[i++] = e->border_width;
+                if (e->value_mask & XCB_CONFIG_WINDOW_SIBLING)      values[i++] = e->sibling;
+                if (e->value_mask & XCB_CONFIG_WINDOW_STACK_MODE)   values[i++] = e->stack_mode;
+                xcb_configure_window(conn, e->window, e->value_mask, values);
+                break;
+            }
+
+            case XCB_KEY_PRESS: {
+                xcb_key_press_event_t *e = (xcb_key_press_event_t *)ev;
+                xcb_keysym_t sym = xcb_key_symbols_get_keysym(syms, e->detail, 0);
+
+                for (int i = 0; i < NUM_DESKTOPS; i++) {
+                    if (sym == DESKTOP_SYMS[i]) {
+                        if (e->state & XCB_MOD_MASK_SHIFT) {
+                            Client *c = find_client(e->child);
+                            if (c && c->desktop != i) {
+                                c->desktop = i;
+                                xcb_unmap_window(conn, c->win);
+                            }
+                        } else {
+                            switch_desktop(conn, i);
+                        }
+                        break;
+                    }
+                }
+                break;
+            }
+
+            case XCB_BUTTON_PRESS: {
+                xcb_button_press_event_t *e = (xcb_button_press_event_t *)ev;
+                if (e->child != XCB_NONE) {
+                    active_win = e->child;
+                    button = e->detail;
+                    start_x = e->root_x;
+                    start_y = e->root_y;
+
+                    uint32_t stack[] = { XCB_STACK_MODE_ABOVE };
+                    xcb_configure_window(conn, active_win, XCB_CONFIG_WINDOW_STACK_MODE, stack);
+                    xcb_set_input_focus(conn, XCB_INPUT_FOCUS_POINTER_ROOT, active_win, XCB_CURRENT_TIME);
+
+                    xcb_get_geometry_reply_t *geom = xcb_get_geometry_reply(
+                        conn, xcb_get_geometry(conn, active_win), NULL);
+                    if (geom) {
+                        win_x = geom->x;
+                        win_y = geom->y;
+                        win_w = geom->width;
+                        win_h = geom->height;
+                        free(geom);
+                    }
+                }
+                break;
+            }
+
+            case XCB_MOTION_NOTIFY: {
+                xcb_motion_notify_event_t *e = (xcb_motion_notify_event_t *)ev;
+                if (active_win != XCB_NONE) {
+                    int dx = e->root_x - start_x;
+                    int dy = e->root_y - start_y;
+                    if (button == XCB_BUTTON_INDEX_1) {
+                        uint32_t vals[] = { win_x + dx, win_y + dy };
+                        xcb_configure_window(conn, active_win,
+                                             XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y, vals);
+                    } else if (button == XCB_BUTTON_INDEX_3) {
+                        uint32_t vals[] = { MAX(10, win_w + dx), MAX(10, win_h + dy) };
+                        xcb_configure_window(conn, active_win,
+                                             XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, vals);
+                    }
+                }
+                break;
+            }
+
+            case XCB_BUTTON_RELEASE:
+                active_win = XCB_NONE;
+                break;
+        }
+
+        free(ev);
+        xcb_flush(conn);
+    }
+
+    xcb_key_symbols_free(syms);
+    xcb_disconnect(conn);
+    return 0;
+}
