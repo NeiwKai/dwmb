@@ -1,11 +1,16 @@
 PROJECT_NAME := dwmb
 VERSION      := 0.1.0
 
-SRCS   := main.c client.c desktop.c
-OUTS   := build
-TARGET := $(OUTS)/$(PROJECT_NAME)
-OBJS   := $(patsubst %.c,$(OUTS)/%.o,$(SRCS))
-DEPS   := $(OBJS:.o=.d)
+SRC_DIR := src
+OUTS    := build
+TARGET  := $(OUTS)/$(PROJECT_NAME)
+
+SRCS := $(SRC_DIR)/main.c $(SRC_DIR)/client.c $(SRC_DIR)/desktop.c
+# or auto-discover every .c file in src/:
+# SRCS := $(wildcard $(SRC_DIR)/*.c)
+
+OBJS := $(patsubst $(SRC_DIR)/%.c,$(OUTS)/%.o,$(SRCS))
+DEPS := $(OBJS:.o=.d)
 
 CFLAGS  := -Wall -Wextra -Iinclude -MMD -MP \
            -DPROJECT_NAME=\"$(PROJECT_NAME)\" \
@@ -23,7 +28,7 @@ $(TARGET): $(OBJS)
 	@mkdir -p $(dir $@)
 	$(CC) -o $@ $^ $(LDFLAGS)
 
-$(OUTS)/%.o: %.c
+$(OUTS)/%.o: $(SRC_DIR)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
