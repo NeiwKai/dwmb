@@ -7,13 +7,23 @@
 #define MAX_KEYS        64
 
 #include <stdint.h>
+#include <xcb/xcb.h>
+#include <xcb/xcb_keysyms.h>
+
+typedef enum {
+  ACT_NONE = 0,
+  ACT_SPAWN,
+  ACT_KILL_CLIENT,
+  ACT_SWITCH_DESKTOP,
+  ACT_SENDTO_DESKTOP,
+} Action;
 
 typedef struct {
-  char  mod[32];
-  char  key[32];
-  char  action[32];
-  char  cmd[128];
-  int   arg;
+  uint16_t      mod;
+  xcb_keysym_t  key;
+  Action        action;
+  char          cmd[128];
+  int           arg;
 } KeyBind;
 
 typedef struct {

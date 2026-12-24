@@ -4,6 +4,38 @@
 #include <lua.h>
 #include <lauxlib.h>
 #include <lualib.h>
+#include <X11/keysym.h>
+
+// Lookup helper function (turn string keymap into keysyms)
+static uint16_t parse_mod(const char *s) {
+    uint16_t mask = 0;
+    if (strstr(s, "alt"))   mask |= XCB_MOD_MASK_1;
+    if (strstr(s, "super")) mask |= XCB_MOD_MASK_4;
+    if (strstr(s, "ctrl"))  mask |= XCB_MOD_MASK_CONTROL;
+    if (strstr(s, "shift")) mask |= XCB_MOD_MASK_SHIFT;
+    return mask;
+}
+
+static xcb_keysym_t parse_key(const char *s) {
+    /* Single printable ASCII character: "t" -> 't', "1" -> '1', etc. */
+    if (s[0] != '\0' && s[1] == '\0')
+        return (xcb_keysym_t)(unsigned char)s[0];
+
+    /* Named keys lookup table */
+    if (strcmp(s, "Return") == 0) return XK_Return;
+    if (strcmp(s, "Tab")    == 0) return XK_Tab;
+    if (strcmp(s, "Escape") == 0) return XK_Escape;
+    if (strcmp(s, "space")  == 0) return XK_space;
+    return XK_VoidSymbol;
+}
+
+static Action parse_action(const char *s) {
+    if (strcmp(s, "spawn")          == 0) return ACT_SPAWN;
+    if (strcmp(s, "kill_client")    == 0) return ACT_KILL_CLIENT;
+    if (strcmp(s, "switch_desktop") == 0) return ACT_SWITCH_DESKTOP;
+    if (strcmp(s, "sendto_desktop") == 0) return ACT_SENDTO_DESKTOP;
+    return ACT_NONE;
+}
 
 Config cfg;
 
@@ -76,10 +108,16 @@ void config_load(const char *path) {
             lua_rawgeti(L, -1, i);
             if (lua_istable(L, -1)) {
                 KeyBind *kb = &cfg.keys[cfg.num_keys++];
-                get_field_str(L, "mod",    kb->mod,    sizeof(kb->mod));
-                get_field_str(L, "key",    kb->key,    sizeof(kb->key));
-                get_field_str(L, "action", kb->action, sizeof(kb->action));
+                char mod_str[32], key_str[32], act_str[32];
+
+                get_field_str(L, "mod",    mod_str,    sizeof(mod_str));
+                get_field_str(L, "key",    key_str,    sizeof(key_str));
+                get_field_str(L, "action", act_str, sizeof(act_str));
                 get_field_str(L, "cmd",    kb->cmd,    sizeof(kb->cmd));
+
+                kb->mod = parse_mod(mod_str);
+                kb->key = parse_key(key_str);
+                kb->action = parse_action(act_str);
                 kb->arg = get_field_int(L, "arg", 0);
             }
             lua_pop(L, 1);
