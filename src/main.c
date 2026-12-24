@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <unistd.h>
 
 #include "config.h"
 #include "client.h"
@@ -54,7 +55,18 @@ int main(void) {
         xcb_cursor_context_free(ctx);
     }
 
-// 3. Allocate keysyms table and grab Alt + 1/2/3 & Alt + Shift + 1/2/3
+    // Config loading
+    config_load("src/config.lua");
+
+    // Run Autostart commands after connecting to X
+    for (int i=0; i<cfg.num_autostart; i++) {
+      if (fork() == 0) {
+        execl("/bin/sh", "sh", "-c", cfg.autostart[i], (char *)NULL);
+        _exit(1);
+      }
+    }
+
+    // 3. Allocate keysyms table and grab Alt + 1/2/3 & Alt + Shift + 1/2/3
     xcb_key_symbols_t *syms = xcb_key_symbols_alloc(conn);
     uint16_t numlock_mask = XCB_MOD_MASK_2;
     uint16_t ign_mods[] = {
