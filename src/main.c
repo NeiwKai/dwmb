@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <signal.h>
 
 #include "config.h"
 #include "client.h"
@@ -55,10 +56,13 @@ int main(void) {
         xcb_cursor_context_free(ctx);
     }
 
+    // 3. Run Autostart commands after connecting to X
+    /* Tell the kernel to auto-reap finished child processes */
+    signal(SIGCHLD, SIG_IGN);
+
     // Config loading
     config_load("src/config.lua");
 
-    // Run Autostart commands after connecting to X
     for (int i=0; i<cfg.num_autostart; i++) {
       if (fork() == 0) {
         execl("/bin/sh", "sh", "-c", cfg.autostart[i], (char *)NULL);
@@ -66,7 +70,7 @@ int main(void) {
       }
     }
 
-    // 3. Allocate keysyms table and grab Alt + 1/2/3 & Alt + Shift + 1/2/3
+    // 4. Allocate keysyms table and grab key
     xcb_key_symbols_t *syms = xcb_key_symbols_alloc(conn);
     uint16_t numlock_mask = XCB_MOD_MASK_2;
     uint16_t ign_mods[] = {
@@ -80,8 +84,8 @@ int main(void) {
         xcb_keycode_t *codes = xcb_key_symbols_get_keycode(syms, DESKTOP_SYMS[i]);
         if (!codes) continue;
 
-        for (xcb_keycode_t *kc = codes; *kc != XCB_NO_SYMBOL; kc++) {
-            for (int m = 0; m < 4; m++) {
+        for (xcb_keycode_t *kc=codes; *kc!=XCB_NO_SYMBOL; kc++) {
+            for (int m=0; m<4; m++) {
                 xcb_grab_key(conn, 0, root, XCB_MOD_MASK_1 | ign_mods[m], *kc,
                              XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC);
                 xcb_grab_key(conn, 0, root, XCB_MOD_MASK_1 | XCB_MOD_MASK_SHIFT | ign_mods[m], *kc,
@@ -91,7 +95,8 @@ int main(void) {
         free(codes);
     }
 
-    // 4. Grab Alt + Left/Right click for move/resize (with NumLock/CapsLock variants)
+
+    // 5. Grab Alt + Left/Right click for move/resize (with NumLock/CapsLock variants)
     for (int m = 0; m < 4; m++) {
         xcb_grab_button(conn, 0, root,
                         XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE | XCB_EVENT_MASK_POINTER_MOTION,
@@ -146,18 +151,32 @@ int main(void) {
             case XCB_KEY_PRESS: {
                 xcb_key_press_event_t *e = (xcb_key_press_event_t *)ev;
                 xcb_keysym_t sym = xcb_key_symbols_get_keysym(syms, e->detail, 0);
+                uint16_t clean_state = e->state & ~(XCB_MOD_MASK_LOCK | XCB_MOD_MASK_2);
 
-                for (int i = 0; i < NUM_DESKTOPS; i++) {
-                    if (sym == DESKTOP_SYMS[i]) {
-                        if (e->state & XCB_MOD_MASK_SHIFT) {
-                            Client *c = find_client(e->child);
-                            if (c && c->desktop != i) {
-                                c->desktop = i;
-                                xcb_unmap_window(conn, c->win);
-                            }
-                        } else {
-                            switch_desktop(conn, i);
+                for (int i = 0; i < cfg.num_keys; i++) {
+                    KeyBind *kb = &cfg.keys[i];
+                    if (sym == kb->key && clean_state == kb->mod) {
+                        switch (kb->action) {
+                            case ACT_SPAWN:
+                                if (fork() == 0) {
+                                    execl("/bin/sh", "sh", "-c", kb->cmd, (char *)NULL);
+                                    _exit(1);
+                                }
+                                break;
+                            // case ACT_KILL_CLIENT:
+                            //     if (focused_win != XCB_NONE)
+                            //         xcb_kill_client(conn, focused_win);
+                            //     break;
+                            case ACT_SWITCH_DESKTOP:
+                                switch_desktop(conn, kb->arg);
+                                break;
+                            case ACT_SENDTO_DESKTOP:
+                                sendto_desktop(conn, e, kb->arg);
+                                break;
+                            default:
+                                break;
                         }
+                        xcb_flush(conn);
                         break;
                     }
                 }
