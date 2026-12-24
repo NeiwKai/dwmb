@@ -1,8 +1,10 @@
 dwmb is just a really dumb Xorg stacking window manager.
 
+Compile the project with GNU make only.
 
 Dependencies:
 
   libxcb
   xcb-util-cursor
   xcb-util-keysyms
+  lua
