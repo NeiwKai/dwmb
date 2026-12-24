@@ -1,4 +1,6 @@
 --terminal = "alacritty"
+terminal = "st"
+launcher = "rofi -show drun -show-icons"
 
 
 -- Autostart command that run once when dwmb starts
@@ -11,7 +13,8 @@ autostart = {
 -- Keybindings: modifier, key name, action
 -- (Uses simple strings so C maps them to XCB masks / keysyms)
 keys = {
-    { mod = "alt",       key = "t", action = "spawn", cmd = "alacritty" },
+    { mod = "alt",       key = "Return", action = "spawn",          cmd = terminal },
+    { mod = "alt",       key = "space",  action = "spawn",          cmd = launcher },
     { mod = "alt+shift", key = "q",      action = "kill_client" },
     { mod = "alt",       key = "1",      action = "switch_desktop", arg = 0 },
     { mod = "alt",       key = "2",      action = "switch_desktop", arg = 1 },
