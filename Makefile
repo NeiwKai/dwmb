@@ -5,9 +5,9 @@ SRC_DIR := src
 OUTS    := build
 TARGET  := $(OUTS)/$(PROJECT_NAME)
 
-SRCS := $(SRC_DIR)/main.c $(SRC_DIR)/client.c $(SRC_DIR)/desktop.c
+# SRCS := $(SRC_DIR)/main.c $(SRC_DIR)/client.c $(SRC_DIR)/desktop.c
 # or auto-discover every .c file in src/:
-# SRCS := $(wildcard $(SRC_DIR)/*.c)
+SRCS := $(wildcard $(SRC_DIR)/*.c)
 
 OBJS := $(patsubst $(SRC_DIR)/%.c,$(OUTS)/%.o,$(SRCS))
 DEPS := $(OBJS:.o=.d)
@@ -15,8 +15,8 @@ DEPS := $(OBJS:.o=.d)
 CFLAGS  := -Wall -Wextra -Iinclude -MMD -MP \
            -DPROJECT_NAME=\"$(PROJECT_NAME)\" \
            -DVERSION=\"$(VERSION)\" \
-           $(shell pkg-config --cflags xcb xcb-keysyms xcb-cursor)
-LDFLAGS := $(shell pkg-config --libs xcb xcb-cursor xcb-keysyms)
+           $(shell pkg-config --cflags xcb xcb-keysyms xcb-cursor lua)
+LDFLAGS := $(shell pkg-config --libs xcb xcb-cursor xcb-keysyms lua)
 
 .PHONY: default build test clean rebuild
 
@@ -34,16 +34,21 @@ $(OUTS)/%.o: $(SRC_DIR)/%.c
 
 -include $(DEPS)
 
+# test: build
+# 	Xephyr -ac -br -noreset -screen 800x600 :1 & \
+# 	sleep 1; \
+# 	DISPLAY=:1 xsetroot -cursor_name left_ptr & \
+# 	sleep 0.5; \
+# 	DISPLAY=:1 xwallpaper --zoom im_so_loser.jpg & \
+# 	sleep 0.5; \
+# 	DISPLAY=:1 ./$(TARGET) & \
+# 	sleep 0.5; \
+# 	DISPLAY=:1 xclock &
+
 test: build
 	Xephyr -ac -br -noreset -screen 800x600 :1 & \
 	sleep 1; \
-	DISPLAY=:1 xsetroot -cursor_name left_ptr & \
-	sleep 0.5; \
-	DISPLAY=:1 xwallpaper --zoom im_so_loser.jpg & \
-	sleep 0.5; \
-	DISPLAY=:1 ./$(TARGET) & \
-	sleep 0.5; \
-	DISPLAY=:1 xclock &
+	DISPLAY=:1 ./$(TARGET) &
 
 clean:
 	rm -rf $(OUTS)
