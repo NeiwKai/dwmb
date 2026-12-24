@@ -18,3 +18,11 @@ void switch_desktop(xcb_connection_t *conn, int new_desktop) {
     printf("Switched to desktop %d\n", current_desktop + 1);
     fflush(stdout);
 }
+
+void sendto_desktop(xcb_connection_t *conn, xcb_key_press_event_t *e, int dst_desktop) {
+  Client *c = find_client(e->child);
+  if (c && c->desktop != dst_desktop) {
+    c->desktop = dst_desktop;
+    xcb_unmap_window(conn, c->win);
+  }
+}
