@@ -7,3 +7,19 @@ autostart = {
   "xwallpaper --zoom im_so_loser.jpg",
   "xclock"
 }
+
+-- Keybindings: modifier, key name, action
+-- (Uses simple strings so C maps them to XCB masks / keysyms)
+keys = {
+    { mod = "alt",       key = "t", action = "spawn", cmd = "alacritty" },
+    { mod = "alt+shift", key = "q",      action = "kill_client" },
+    { mod = "alt",       key = "1",      action = "switch_desktop", arg = 0 },
+    { mod = "alt",       key = "2",      action = "switch_desktop", arg = 1 },
+    { mod = "alt",       key = "3",      action = "switch_desktop", arg = 2 },
+    { mod = "alt",       key = "4",      action = "switch_desktop", arg = 3 },
+
+    { mod = "alt+shift", key = "1",      action = "sendto_desktop", arg = 0 },
+    { mod = "alt+shift", key = "2",      action = "sendto_desktop", arg = 1 },
+    { mod = "alt+shift", key = "3",      action = "sendto_desktop", arg = 2 },
+    { mod = "alt+shift", key = "4",      action = "sendto_desktop", arg = 3 },
+}
