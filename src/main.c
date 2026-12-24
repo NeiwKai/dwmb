@@ -80,21 +80,21 @@ int main(void) {
         numlock_mask | XCB_MOD_MASK_LOCK
     };
 
-    for (int i = 0; i < NUM_DESKTOPS; i++) {
-        xcb_keycode_t *codes = xcb_key_symbols_get_keycode(syms, DESKTOP_SYMS[i]);
-        if (!codes) continue;
+    uint16_t locks[] = { 0, XCB_MOD_MASK_LOCK, XCB_MOD_MASK_2, XCB_MOD_MASK_LOCK | XCB_MOD_MASK_2 };
 
-        for (xcb_keycode_t *kc=codes; *kc!=XCB_NO_SYMBOL; kc++) {
-            for (int m=0; m<4; m++) {
-                xcb_grab_key(conn, 0, root, XCB_MOD_MASK_1 | ign_mods[m], *kc,
-                             XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC);
-                xcb_grab_key(conn, 0, root, XCB_MOD_MASK_1 | XCB_MOD_MASK_SHIFT | ign_mods[m], *kc,
+    for (int i = 0; i < cfg.num_keys; i++) {
+        xcb_keycode_t *keycodes = xcb_key_symbols_get_keycode(syms, cfg.keys[i].key);
+        if (!keycodes) continue;
+        for (int j = 0; keycodes[j] != XCB_NO_SYMBOL; j++) {
+            for (int l = 0; l < 4; l++) {
+                xcb_grab_key(conn, 0, screen->root,
+                             cfg.keys[i].mod | locks[l],
+                             keycodes[j],
                              XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC);
             }
         }
-        free(codes);
+        free(keycodes);
     }
-
 
     // 5. Grab Alt + Left/Right click for move/resize (with NumLock/CapsLock variants)
     for (int m = 0; m < 4; m++) {
@@ -122,6 +122,15 @@ int main(void) {
             case XCB_MAP_REQUEST: {
                 xcb_map_request_event_t *e = (xcb_map_request_event_t *)ev;
                 add_client(e->window, current_desktop);
+
+                for (int m = 0; m < 4; m++) {
+                    xcb_grab_button(conn, 0, e->window,
+                                    XCB_EVENT_MASK_BUTTON_PRESS,
+                                    XCB_GRAB_MODE_SYNC, XCB_GRAB_MODE_ASYNC,
+                                    XCB_NONE, XCB_NONE, XCB_BUTTON_INDEX_1,
+                                    ign_mods[m]);
+                }
+
                 xcb_map_window(conn, e->window);
                 xcb_set_input_focus(conn, XCB_INPUT_FOCUS_POINTER_ROOT, e->window, XCB_CURRENT_TIME);
                 break;
@@ -158,15 +167,24 @@ int main(void) {
                     if (sym == kb->key && clean_state == kb->mod) {
                         switch (kb->action) {
                             case ACT_SPAWN:
+                                printf("ACT_SPAWN!\n");
                                 if (fork() == 0) {
+                                    setsid(); 
                                     execl("/bin/sh", "sh", "-c", kb->cmd, (char *)NULL);
                                     _exit(1);
                                 }
                                 break;
-                            // case ACT_KILL_CLIENT:
-                            //     if (focused_win != XCB_NONE)
-                            //         xcb_kill_client(conn, focused_win);
-                            //     break;
+                            case ACT_KILL_CLIENT: {
+                                printf("ACT_KILL_CLIENT!\n");
+                                xcb_get_input_focus_reply_t *r = xcb_get_input_focus_reply(conn, xcb_get_input_focus(conn), NULL);
+                                if (r) {
+                                  if (r->focus != XCB_NONE && r->focus != screen->root && r->focus != XCB_INPUT_FOCUS_POINTER_ROOT) {
+                                    xcb_kill_client(conn, r->focus);
+                                  }
+                                  free(r);
+                                }
+                                break;
+                            }
                             case ACT_SWITCH_DESKTOP:
                                 switch_desktop(conn, kb->arg);
                                 break;
@@ -185,7 +203,10 @@ int main(void) {
 
             case XCB_BUTTON_PRESS: {
                 xcb_button_press_event_t *e = (xcb_button_press_event_t *)ev;
-                if (e->child != XCB_NONE) {
+                uint16_t clean_state = e->state & ~(XCB_MOD_MASK_LOCK | XCB_MOD_MASK_2);
+
+                if (clean_state == XCB_MOD_MASK_1 && e->child != XCB_NONE) {
+                    /* Alt + Left/Right click: start move/resize drag */
                     active_win = e->child;
                     button = e->detail;
                     start_x = e->root_x;
@@ -204,6 +225,18 @@ int main(void) {
                         win_h = geom->height;
                         free(geom);
                     }
+                } else if (clean_state == 0 && e->detail == XCB_BUTTON_INDEX_1) {
+                    /* Plain left click: raise + focus, then forward click to the app */
+                    xcb_window_t target = (e->event != root) ? e->event : e->child;
+                    if (target != XCB_NONE) {
+                        uint32_t stack[] = { XCB_STACK_MODE_ABOVE };
+                        xcb_configure_window(conn, target, XCB_CONFIG_WINDOW_STACK_MODE, stack);
+                        xcb_set_input_focus(conn, XCB_INPUT_FOCUS_POINTER_ROOT, target, XCB_CURRENT_TIME);
+                    } else {
+                        /* Clicked the empty root window: unfocus */
+                        xcb_set_input_focus(conn, XCB_INPUT_FOCUS_POINTER_ROOT, root, XCB_CURRENT_TIME);
+                    }
+                    xcb_allow_events(conn, XCB_ALLOW_REPLAY_POINTER, e->time);
                 }
                 break;
             }
