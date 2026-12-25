@@ -272,6 +272,40 @@ int main(void) {
                                 }
                                 break;
                             }
+                            case ACT_MINIMIZE_CLIENT: {
+                                printf("ACT_MINIMIZE_CLIENT!\n");
+                                xcb_get_input_focus_reply_t *r = xcb_get_input_focus_reply(
+                                    conn, xcb_get_input_focus(conn), NULL);
+                                if (r) {
+                                  if (r->focus != XCB_NONE &&
+                                      r->focus != screen->root &&
+                                      r->focus != XCB_INPUT_FOCUS_POINTER_ROOT) {
+                                      Client *c = find_client(r->focus);
+                                      if (c) {
+                                        set_client_minimized(conn, &ewmh, c, !c->minimized);
+                                      }
+                                  }
+                                  free(r);
+                                }
+                                break;
+                            }
+                            case ACT_MAXIMIZE_CLIENT: {
+                                printf("ACT_MAXIMIZE_CLIENT!\n");
+                                xcb_get_input_focus_reply_t *r = xcb_get_input_focus_reply(
+                                    conn, xcb_get_input_focus(conn), NULL);
+                                if (r) {
+                                  if (r->focus != XCB_NONE &&
+                                      r->focus != screen->root &&
+                                      r->focus != XCB_INPUT_FOCUS_POINTER_ROOT) {
+                                      Client *c = find_client(r->focus);
+                                      if (c) {
+                                        set_client_maximized(conn, &ewmh, screen, dock_win, c, !c->maximized);
+                                      }
+                                  }
+                                  free(r);
+                                }
+                                break;
+                            }
                             case ACT_SWITCH_DESKTOP:
                                 switch_desktop(conn, &ewmh, kb->arg);
                                 break;
