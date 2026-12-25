@@ -89,3 +89,39 @@ void set_client_fullscreen(xcb_connection_t *conn, xcb_ewmh_connection_t *ewmh, 
     }
     xcb_flush(conn);
 }
+
+void set_client_maximized(xcb_connection_t *conn, xcb_ewmh_connection_t *ewmh,
+                          xcb_screen_t *screen, Client *c, int max) {
+    if (c->maximized == max) return;
+    c->maximized = max;
+
+    if (max) {
+        xcb_get_geometry_reply_t *g = xcb_get_geometry_reply(conn, xcb_get_geometry(conn, c->win), NULL);
+        if (g) {
+            c->orig_x = g->x;
+            c->orig_y = g->y;
+            c->orig_w = g->width;
+            c->orig_h = g->height;
+            free(g);
+        }
+
+        uint32_t vals[] = { 0, 0, screen->width_in_pixels, screen->height_in_pixels };
+        xcb_configure_window(conn, c->win,
+                             XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y |
+                             XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, vals);
+
+        xcb_atom_t states[] = {
+            ewmh->_NET_WM_STATE_MAXIMIZED_VERT,
+            ewmh->_NET_WM_STATE_MAXIMIZED_HORZ,
+        };
+        xcb_ewmh_set_wm_state(ewmh, c->win, 2, states);
+    } else {
+        uint32_t vals[] = { c->orig_x, c->orig_y, c->orig_w, c->orig_h };
+        xcb_configure_window(conn, c->win,
+                             XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y |
+                             XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, vals);
+
+        xcb_ewmh_set_wm_state(ewmh, c->win, 0, NULL);
+    }
+    xcb_flush(conn);
+}

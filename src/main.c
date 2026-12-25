@@ -68,6 +68,8 @@ int main(void) {
         ewmh._NET_WM_WINDOW_TYPE_DOCK,
         ewmh._NET_WM_STATE,
         ewmh._NET_WM_STATE_FULLSCREEN,
+        ewmh._NET_WM_STATE_MAXIMIZED_VERT,
+        ewmh._NET_WM_STATE_MAXIMIZED_HORZ,
         ewmh._NET_WM_STATE_HIDDEN,
         ewmh._NET_CLOSE_WINDOW,
     };
@@ -193,6 +195,8 @@ int main(void) {
 
             case XCB_CONFIGURE_REQUEST: {
                 xcb_configure_request_event_t *e = (xcb_configure_request_event_t *)ev;
+                Client *c = find_client(e->window);
+                if (c && (c->fullscreen || c->maximized)) break;
                 uint32_t values[7];
                 int i = 0;
                 if (e->value_mask & XCB_CONFIG_WINDOW_X)            values[i++] = e->x;
@@ -295,7 +299,7 @@ int main(void) {
 
             case XCB_MOTION_NOTIFY: {
                 Client *c = find_client(active_win);
-                if (c && c->fullscreen) break;
+                if (c && (c->fullscreen || c->maximized)) break;
 
                 xcb_motion_notify_event_t *e = (xcb_motion_notify_event_t *)ev;
                 if (active_win != XCB_NONE) {
@@ -347,6 +351,10 @@ int main(void) {
                     if (prop1 == ewmh._NET_WM_STATE_FULLSCREEN || prop2 == ewmh._NET_WM_STATE_FULLSCREEN) {
                         int next = (action == 2) ? !c->fullscreen : (action == 1);
                         set_client_fullscreen(conn, &ewmh, screen, c, next);
+                    } else if (prop1 == ewmh._NET_WM_STATE_MAXIMIZED_VERT || prop2 == ewmh._NET_WM_STATE_MAXIMIZED_VERT ||
+                               prop1 == ewmh._NET_WM_STATE_MAXIMIZED_HORZ || prop2 == ewmh._NET_WM_STATE_MAXIMIZED_HORZ) {
+                        int next = (action == 2) ? !c->maximized : (action == 1);
+                        set_client_maximized(conn, &ewmh, screen, c, next);
                     } else if (prop1 == ewmh._NET_WM_STATE_HIDDEN || prop2 == ewmh._NET_WM_STATE_HIDDEN) {
                         int next = (action == 2) ? !c->minimized : (action == 1);
                         set_client_minimized(conn, &ewmh, c, next);
