@@ -17,6 +17,8 @@ keys = {
     { mod = "alt",       key = "Return", action = "spawn",          cmd = terminal },
     { mod = "alt",       key = "space",  action = "spawn",          cmd = launcher },
     { mod = "alt+shift", key = "q",      action = "kill_client" },
+    { mod = "alt+shift", key = "h",      action = "minimize_client" },
+    { mod = "alt+shift", key = "f",      action = "maximize_client" },
     { mod = "alt",       key = "1",      action = "switch_desktop", arg = 0 },
     { mod = "alt",       key = "2",      action = "switch_desktop", arg = 1 },
     { mod = "alt",       key = "3",      action = "switch_desktop", arg = 2 },
