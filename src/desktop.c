@@ -1,9 +1,10 @@
 #include <stdio.h>
 
+#include <xcb/xcb_ewmh.h>
 #include "client.h"
 #include "desktop.h"
 
-void switch_desktop(xcb_connection_t *conn, int new_desktop) {
+void switch_desktop(xcb_connection_t *conn, xcb_ewmh_connection_t *ewmh, int new_desktop) {
     if (new_desktop == current_desktop || new_desktop < 0 || new_desktop >= NUM_DESKTOPS)
         return;
 
@@ -15,8 +16,9 @@ void switch_desktop(xcb_connection_t *conn, int new_desktop) {
         }
     }
     current_desktop = new_desktop;
+    xcb_ewmh_set_current_desktop(ewmh, 0, current_desktop);
     printf("Switched to desktop %d\n", current_desktop + 1);
-    fflush(stdout);
+    xcb_flush(conn);
 }
 
 void sendto_desktop(xcb_connection_t *conn, xcb_key_press_event_t *e, int dst_desktop) {
