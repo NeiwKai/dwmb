@@ -310,7 +310,7 @@ int main(void) {
                                 switch_desktop(conn, &ewmh, kb->arg);
                                 break;
                             case ACT_SENDTO_DESKTOP:
-                                sendto_desktop(conn, e, kb->arg);
+                                sendto_desktop(conn, &ewmh, e, kb->arg);
                                 break;
                             default:
                                 break;
