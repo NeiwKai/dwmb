@@ -15,8 +15,8 @@ DEPS := $(OBJS:.o=.d)
 CFLAGS  := -Wall -Wextra -Iinclude -MMD -MP \
            -DPROJECT_NAME=\"$(PROJECT_NAME)\" \
            -DVERSION=\"$(VERSION)\" \
-           $(shell pkg-config --cflags xcb xcb-keysyms xcb-cursor lua)
-LDFLAGS := $(shell pkg-config --libs xcb xcb-cursor xcb-keysyms lua)
+           $(shell pkg-config --cflags xcb xcb-keysyms xcb-cursor xcb-ewmh xcb-icccm lua)
+LDFLAGS := $(shell pkg-config --libs xcb xcb-cursor xcb-keysyms xcb-ewmh xcb-icccm lua)
 
 .PHONY: default build test clean rebuild
 
