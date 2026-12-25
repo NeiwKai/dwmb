@@ -30,10 +30,12 @@ static xcb_keysym_t parse_key(const char *s) {
 }
 
 static Action parse_action(const char *s) {
-    if (strcmp(s, "spawn")          == 0) return ACT_SPAWN;
-    if (strcmp(s, "kill_client")    == 0) return ACT_KILL_CLIENT;
-    if (strcmp(s, "switch_desktop") == 0) return ACT_SWITCH_DESKTOP;
-    if (strcmp(s, "sendto_desktop") == 0) return ACT_SENDTO_DESKTOP;
+    if (strcmp(s, "spawn")              == 0) return ACT_SPAWN;
+    if (strcmp(s, "kill_client")        == 0) return ACT_KILL_CLIENT;
+    if (strcmp(s, "minimize_client")    == 0) return ACT_MINIMIZE_CLIENT;
+    if (strcmp(s, "maximize_client")    == 0) return ACT_MAXIMIZE_CLIENT;
+    if (strcmp(s, "switch_desktop")     == 0) return ACT_SWITCH_DESKTOP;
+    if (strcmp(s, "sendto_desktop")     == 0) return ACT_SENDTO_DESKTOP;
     return ACT_NONE;
 }
 
