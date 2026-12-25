@@ -7,6 +7,7 @@ launcher = "rofi -show drun -show-icons"
 autostart = {
   "xsetroot -cursor_name left_ptr",
   "xwallpaper --zoom im_so_loser.jpg",
+  "tint2 -c dwmb-test.tint2rc",
   "xclock"
 }
 
