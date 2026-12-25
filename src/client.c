@@ -35,3 +35,57 @@ Client *find_client(xcb_window_t win) {
     }
     return NULL;
 }
+
+void set_client_minimized(xcb_connection_t *conn, xcb_ewmh_connection_t *ewmh, Client *c, int minimize) {
+    c->minimized = minimize;
+    if (minimize) {
+        xcb_unmap_window(conn, c->win);
+        xcb_atom_t state = ewmh->_NET_WM_STATE_HIDDEN;
+        xcb_ewmh_set_wm_state(ewmh, c->win, 1, &state);
+    } else {
+        xcb_ewmh_set_wm_state(ewmh, c->win, 0, NULL);
+        if (c->desktop == current_desktop) {
+            xcb_map_window(conn, c->win);
+            xcb_set_input_focus(conn, XCB_INPUT_FOCUS_POINTER_ROOT, c->win, XCB_CURRENT_TIME);
+            xcb_ewmh_set_active_window(ewmh, 0, c->win);
+        }
+    }
+    xcb_flush(conn);
+}
+
+void set_client_fullscreen(xcb_connection_t *conn, xcb_ewmh_connection_t *ewmh, xcb_screen_t *screen, Client *c, int fs) {
+    if (c->fullscreen == fs) return;
+    c->fullscreen = fs;
+
+    if (fs) {
+        /* Save current geometry */
+        xcb_get_geometry_reply_t *g = xcb_get_geometry_reply(conn, xcb_get_geometry(conn, c->win), NULL);
+        if (g) {
+            c->orig_x = g->x;
+            c->orig_y = g->y;
+            c->orig_w = g->width;
+            c->orig_h = g->height;
+            free(g);
+        }
+
+        uint32_t vals[] = { 0, 0, screen->width_in_pixels, screen->height_in_pixels, 0 };
+        xcb_configure_window(conn, c->win,
+                             XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y |
+                             XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT |
+                             XCB_CONFIG_WINDOW_BORDER_WIDTH, vals);
+
+        uint32_t stack[] = { XCB_STACK_MODE_ABOVE };
+        xcb_configure_window(conn, c->win, XCB_CONFIG_WINDOW_STACK_MODE, stack);
+
+        xcb_atom_t state = ewmh->_NET_WM_STATE_FULLSCREEN;
+        xcb_ewmh_set_wm_state(ewmh, c->win, 1, &state);
+    } else {
+        uint32_t vals[] = { c->orig_x, c->orig_y, c->orig_w, c->orig_h };
+        xcb_configure_window(conn, c->win,
+                             XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y |
+                             XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, vals);
+
+        xcb_ewmh_set_wm_state(ewmh, c->win, 0, NULL);
+    }
+    xcb_flush(conn);
+}
