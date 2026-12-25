@@ -11,10 +11,9 @@
 #include "config.h"
 #include "client.h"
 #include "desktop.h"
+#include <xcb/xcb_ewmh.h>
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
-
-static const xcb_keysym_t DESKTOP_SYMS[NUM_DESKTOPS] = { XK_1, XK_2, XK_3, XK_4 };
 
 
 Client clients[MAX_CLIENTS];
@@ -28,6 +27,32 @@ int main(void) {
         fprintf(stderr, "Failed to connect to X server\n");
         return 1;
     }
+
+    xcb_ewmh_connection_t ewmh;
+
+    /* Inside main(), after claiming root_mask */
+    xcb_intern_atom_cookie_t *ewmh_cookies = xcb_ewmh_init_atoms(conn, &ewmh);
+    if (!xcb_ewmh_init_atoms_replies(&ewmh, ewmh_cookies, NULL)) {
+        fprintf(stderr, "Failed to initialize EWMH atoms\n");
+    }
+
+    xcb_atom_t supported[] = {
+        ewmh._NET_SUPPORTED,
+        ewmh._NET_NUMBER_OF_DESKTOPS,
+        ewmh._NET_CURRENT_DESKTOP,
+        ewmh._NET_CLIENT_LIST,
+        ewmh._NET_ACTIVE_WINDOW,
+        ewmh._NET_WM_DESKTOP,
+        ewmh._NET_WM_WINDOW_TYPE,
+        ewmh._NET_WM_WINDOW_TYPE_DOCK,
+    };
+    xcb_ewmh_set_supported(&ewmh, 0, sizeof(supported) / sizeof(supported[0]), supported);
+
+    /* Tell bar how many desktops exist and which one is active */
+    xcb_ewmh_set_number_of_desktops(&ewmh, 0, NUM_DESKTOPS);
+    xcb_ewmh_set_current_desktop(&ewmh, 0, current_desktop);
+    update_client_list(conn, &ewmh);
+
 
     xcb_screen_t *screen = xcb_setup_roots_iterator(xcb_get_setup(conn)).data;
     xcb_window_t root = screen->root;
@@ -53,9 +78,8 @@ int main(void) {
             uint32_t cursor_val[] = { cursor };
             xcb_change_window_attributes(conn, root, XCB_CW_CURSOR, cursor_val);
         }
-        xcb_cursor_context_free(ctx);
+          xcb_cursor_context_free(ctx);
     }
-
     // 3. Run Autostart commands after connecting to X
     /* Tell the kernel to auto-reap finished child processes */
     signal(SIGCHLD, SIG_IGN);
@@ -121,7 +145,28 @@ int main(void) {
         switch (ev->response_type & ~0x80) {
             case XCB_MAP_REQUEST: {
                 xcb_map_request_event_t *e = (xcb_map_request_event_t *)ev;
+
+
+                xcb_ewmh_get_atoms_reply_t type;
+                if (xcb_ewmh_get_wm_window_type_reply(&ewmh,
+                        xcb_ewmh_get_wm_window_type(&ewmh, e->window), &type, NULL)) {
+                    int is_dock = 0;
+                    for (uint32_t i = 0; i < type.atoms_len; i++) {
+                        if (type.atoms[i] == ewmh._NET_WM_WINDOW_TYPE_DOCK) {
+                            is_dock = 1;
+                            break;
+                        }
+                    }
+                    xcb_ewmh_get_atoms_reply_wipe(&type);
+                    if (is_dock) {
+                        xcb_map_window(conn, e->window);
+                        break;
+                    }
+                }
+
                 add_client(e->window, current_desktop);
+                xcb_ewmh_set_wm_desktop(&ewmh, e->window, current_desktop);
+                update_client_list(conn, &ewmh);
 
                 for (int m = 0; m < 4; m++) {
                     xcb_grab_button(conn, 0, e->window,
@@ -139,6 +184,7 @@ int main(void) {
             case XCB_DESTROY_NOTIFY: {
                 xcb_destroy_notify_event_t *e = (xcb_destroy_notify_event_t *)ev;
                 remove_client(e->window);
+                update_client_list(conn, &ewmh);
                 break;
             }
 
@@ -186,7 +232,7 @@ int main(void) {
                                 break;
                             }
                             case ACT_SWITCH_DESKTOP:
-                                switch_desktop(conn, kb->arg);
+                                switch_desktop(conn, &ewmh, kb->arg);
                                 break;
                             case ACT_SENDTO_DESKTOP:
                                 sendto_desktop(conn, e, kb->arg);
