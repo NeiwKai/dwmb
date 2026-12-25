@@ -14,9 +14,15 @@ DEPS := $(OBJS:.o=.d)
 
 CFLAGS  := -Wall -Wextra -Iinclude -MMD -MP \
            -DPROJECT_NAME=\"$(PROJECT_NAME)\" \
-           -DVERSION=\"$(VERSION)\" \
-           $(shell pkg-config --cflags xcb xcb-keysyms xcb-cursor xcb-ewmh xcb-icccm lua)
-LDFLAGS := $(shell pkg-config --libs xcb xcb-cursor xcb-keysyms xcb-ewmh xcb-icccm lua)
+           -DVERSION=\"$(VERSION)\" 
+LUA_PKG := $(shell pkg-config --exists lua && echo lua || \
+                   pkg-config --exists lua-5.4 && echo lua-5.4 || \
+                   pkg-config --exists lua-5.3 && echo lua-5.3)
+
+PKGS := xcb xcb-keysyms xcb-cursor xcb-ewmh xcb-icccm $(LUA_PKG)
+
+CFLAGS  += $(shell pkg-config --cflags $(PKGS))
+LDFLAGS += $(shell pkg-config --libs $(PKGS))
 
 .PHONY: default build test clean rebuild
 
