@@ -91,7 +91,7 @@ void set_client_fullscreen(xcb_connection_t *conn, xcb_ewmh_connection_t *ewmh, 
 }
 
 void set_client_maximized(xcb_connection_t *conn, xcb_ewmh_connection_t *ewmh,
-                          xcb_screen_t *screen, Client *c, int max) {
+                          xcb_screen_t *screen, xcb_window_t dock_win, Client *c, int max) {
     if (c->maximized == max) return;
     c->maximized = max;
 
@@ -105,7 +105,25 @@ void set_client_maximized(xcb_connection_t *conn, xcb_ewmh_connection_t *ewmh,
             free(g);
         }
 
-        uint32_t vals[] = { 0, 0, screen->width_in_pixels, screen->height_in_pixels };
+        uint32_t left = 0, right = 0, top = 0, bottom = 0;
+
+        if (dock_win != XCB_NONE) {
+            xcb_ewmh_wm_strut_partial_t strut;
+            if (xcb_ewmh_get_wm_strut_partial_reply(ewmh,
+                    xcb_ewmh_get_wm_strut_partial(ewmh, dock_win), &strut, NULL)) {
+                left   = strut.left;
+                right  = strut.right;
+                top    = strut.top;
+                bottom = strut.bottom;
+            }
+        }
+
+        uint32_t vals[] = {
+            left,
+            top,
+            screen->width_in_pixels - left - right,
+            screen->height_in_pixels - top - bottom
+        };
         xcb_configure_window(conn, c->win,
                              XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y |
                              XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, vals);

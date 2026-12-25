@@ -19,6 +19,15 @@ Client clients[MAX_CLIENTS];
 int num_clients = 0;
 int current_desktop = 0;
 
+/* Helper function */
+static void raise_client_keep_dock(xcb_connection_t *conn, xcb_window_t win, xcb_window_t dock_win, int is_fullscreen) {
+    uint32_t stack[] = { XCB_STACK_MODE_ABOVE };
+    xcb_configure_window(conn, win, XCB_CONFIG_WINDOW_STACK_MODE, stack);
+    if (dock_win != XCB_NONE && !is_fullscreen) {
+        xcb_configure_window(conn, dock_win, XCB_CONFIG_WINDOW_STACK_MODE, stack);
+    }
+}
+
 int main(void) {
     xcb_connection_t *conn = xcb_connect(NULL, NULL);
     if (xcb_connection_has_error(conn)) {
@@ -141,6 +150,7 @@ int main(void) {
     xcb_flush(conn);
 
     xcb_window_t active_win = XCB_NONE;
+    xcb_window_t dock_win = XCB_NONE;
     int16_t start_x = 0, start_y = 0, win_x = 0, win_y = 0;
     uint16_t win_w = 0, win_h = 0;
     uint8_t button = 0;
@@ -163,7 +173,10 @@ int main(void) {
                     }
                     xcb_ewmh_get_atoms_reply_wipe(&type);
                     if (is_dock) {
+                        dock_win = e->window;
                         xcb_map_window(conn, e->window);
+                        uint32_t stack[] = { XCB_STACK_MODE_ABOVE };
+                        xcb_configure_window(conn, e->window, XCB_CONFIG_WINDOW_STACK_MODE, stack);
                         break;
                     }
                 }
@@ -259,17 +272,21 @@ int main(void) {
                 xcb_button_press_event_t *e = (xcb_button_press_event_t *)ev;
                 uint16_t clean_state = e->state & ~(XCB_MOD_MASK_LOCK | XCB_MOD_MASK_2);
 
-                if (clean_state == XCB_MOD_MASK_1 && e->child != XCB_NONE) {
+                if (clean_state == XCB_MOD_MASK_1 && e->child != XCB_NONE && e->child != dock_win) {
                     /* Alt + Left/Right click: start move/resize drag */
                     active_win = e->child;
                     button = e->detail;
                     start_x = e->root_x;
                     start_y = e->root_y;
 
-                    uint32_t stack[] = { XCB_STACK_MODE_ABOVE };
-                    xcb_configure_window(conn, active_win, XCB_CONFIG_WINDOW_STACK_MODE, stack);
+                    Client *c = find_client(active_win);
+                    raise_client_keep_dock(conn, active_win, dock_win, c && c->fullscreen);
+
                     xcb_set_input_focus(conn, XCB_INPUT_FOCUS_POINTER_ROOT, active_win, XCB_CURRENT_TIME);
                     xcb_ewmh_set_active_window(&ewmh, 0, active_win);
+
+                    // uint32_t stack[] = { XCB_STACK_MODE_ABOVE };
+                    // xcb_configure_window(conn, active_win, XCB_CONFIG_WINDOW_STACK_MODE, stack);
 
                     xcb_get_geometry_reply_t *geom = xcb_get_geometry_reply(
                         conn, xcb_get_geometry(conn, active_win), NULL);
@@ -354,7 +371,7 @@ int main(void) {
                     } else if (prop1 == ewmh._NET_WM_STATE_MAXIMIZED_VERT || prop2 == ewmh._NET_WM_STATE_MAXIMIZED_VERT ||
                                prop1 == ewmh._NET_WM_STATE_MAXIMIZED_HORZ || prop2 == ewmh._NET_WM_STATE_MAXIMIZED_HORZ) {
                         int next = (action == 2) ? !c->maximized : (action == 1);
-                        set_client_maximized(conn, &ewmh, screen, c, next);
+                        set_client_maximized(conn, &ewmh, screen, dock_win, c, next);
                     } else if (prop1 == ewmh._NET_WM_STATE_HIDDEN || prop2 == ewmh._NET_WM_STATE_HIDDEN) {
                         int next = (action == 2) ? !c->minimized : (action == 1);
                         set_client_minimized(conn, &ewmh, c, next);
