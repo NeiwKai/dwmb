@@ -101,7 +101,6 @@ int main(void) {
 
     // 4. Reap child processes and load config + autostart
     signal(SIGCHLD, SIG_IGN);
-    // config_load("src/config.lua");
     char config_path[512];
     const char *xdg = getenv("XDG_CONFIG_HOME");
     const char *home = getenv("HOME");
@@ -111,7 +110,7 @@ int main(void) {
     } else if (home && home[0] != '\0') {
         snprintf(config_path, sizeof(config_path), "%s/.config/dwmb/config.lua", home);
     } else {
-        snprintf(config_path, sizeof(config_path), "src/config.lua");
+        snprintf(config_path, sizeof(config_path), "example/config.lua");
     }
 
     /* Fallback to repo config during development if the user config doesn't exist */
@@ -119,8 +118,8 @@ int main(void) {
         printf("Use the holy .config path\n");
         config_load(config_path);
     } else {
-        printf("Fall back to src/config.lua\n");
-        config_load("src/config.lua");
+        printf("Fall back to example/config.lua\n");
+        config_load("example/config.lua");
     }
 
     for (int i = 0; i < cfg.num_autostart; i++) {
