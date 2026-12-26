@@ -15,9 +15,18 @@ DEPS := $(OBJS:.o=.d)
 CFLAGS  := -Wall -Wextra -Iinclude -MMD -MP \
            -DPROJECT_NAME=\"$(PROJECT_NAME)\" \
            -DVERSION=\"$(VERSION)\" 
-LUA_PKG := $(shell pkg-config --exists lua && echo lua || \
-                   pkg-config --exists lua-5.4 && echo lua-5.4 || \
-                   pkg-config --exists lua-5.3 && echo lua-5.3)
+# LUA_PKG := $(shell pkg-config --exists lua && echo lua || \
+#                    pkg-config --exists lua-5.4 && echo lua-5.4 || \
+#                    pkg-config --exists lua-5.3 && echo lua-5.3)
+#
+# PKGS := xcb xcb-keysyms xcb-cursor xcb-ewmh xcb-icccm $(LUA_PKG)
+#
+# CFLAGS  += $(shell pkg-config --cflags $(PKGS))
+# LDFLAGS += $(shell pkg-config --libs $(PKGS))
+LUA_PKG := $(shell \
+	for p in lua lua5.4 lua-5.4 lua54 lua5.3 lua-5.3; do \
+		if pkg-config --exists $$p 2>/dev/null; then echo $$p; break; fi; \
+	done)
 
 PKGS := xcb xcb-keysyms xcb-cursor xcb-ewmh xcb-icccm $(LUA_PKG)
 
